@@ -35,7 +35,7 @@ jobs:
       # Trivy image scan is non-blocking (report-only) so a fresh CVE in the
       # base image surfaces in CI without wedging every PR; triage weekly.
       - name: Trivy image scan (non-blocking)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           image-ref: release-gate:ci
