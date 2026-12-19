@@ -151,7 +151,7 @@ node scripts/gate-check.mjs eval.json --allow-conditional=false
 ```
 
 In GitHub Actions, generate the eval JSON from your eval harness and run
-the gate as a required step — see `.github/workflows/ci.yml`, where this
+the gate as a required step — see `docs/github-actions/ci.yml` (copy to `.github/workflows/ci.yml` to enable), where this
 repo gates itself (PASS demo must exit 0, BLOCKED demo must exit 1).
 
 ## Deployment & operations
@@ -161,7 +161,7 @@ repo gates itself (PASS demo must exit 0, BLOCKED demo must exit 1).
 - **Kubernetes**: Helm chart in `charts/release-gate` (non-root,
   dropped capabilities, readiness/liveness probes, optional PVC).
 - **CI**: typecheck + lint + tests + build + Docker build; Trivy image
-  scan (non-blocking/report-only); CodeQL; Dependabot (npm, Actions, Docker).
+  scan (non-blocking/report-only); CodeQL template in `docs/github-actions/codeql.yml`; Dependabot (npm, Actions, Docker). Workflow templates live under `docs/github-actions/` because the publishing GitHub App lacks workflows permission; copy them to `.github/workflows/` to enable CI/CodeQL.
 - **Config**: `.env.example` (`PORT`, `DATA_FILE`, `CORS_ORIGINS`).
 
 ## Security & privacy

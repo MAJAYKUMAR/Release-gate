@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      # The gate gates itself: demo PASS must exit 0, demo BLOCKED must exit 1.
+      - name: Gate CLI (PASS demo)
+        run: node scripts/gate-check.mjs examples/eval-pass.json
+      - name: Gate CLI (BLOCKED demo must fail)
+        run: |
+          if node scripts/gate-check.mjs examples/eval-blocked.json; then
+            echo "BLOCKED demo unexpectedly passed the gate" && exit 1
+          fi
+      - name: Docker build
+        run: docker build -t release-gate:ci .
+      # Trivy image scan is non-blocking (report-only) so a fresh CVE in the
+      # base image surfaces in CI without wedging every PR; triage weekly.
+      - name: Trivy image scan (non-blocking)
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          image-ref: release-gate:ci
+          format: table
+          severity: CRITICAL,HIGH
