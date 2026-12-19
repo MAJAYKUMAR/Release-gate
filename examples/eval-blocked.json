@@ -1,0 +1,58 @@
+{
+  "title": "Demo — Classification model swap",
+  "qualityMetric": "F1",
+  "direction": "higher",
+  "baseline": {
+    "name": "Classifier v3 (demo)",
+    "quality": 0.912,
+    "p50Ms": 42,
+    "p95Ms": 88,
+    "p99Ms": 140,
+    "throughputRps": 410,
+    "instance": "CPU 4 vCPU (demo)",
+    "costPer1kUsd": 0.06,
+    "errorRatePct": 0.2,
+    "sampleSize": 5000
+  },
+  "candidate": {
+    "name": "Classifier v4 (demo)",
+    "quality": 0.868,
+    "p50Ms": 55,
+    "p95Ms": 121,
+    "p99Ms": 230,
+    "throughputRps": 330,
+    "instance": "CPU 4 vCPU (demo)",
+    "costPer1kUsd": 0.075,
+    "errorRatePct": 1.1,
+    "sampleSize": 5000
+  },
+  "thresholds": {
+    "qualityRegressionWarnPct": 1,
+    "qualityRegressionFailPct": 3,
+    "latencyP95IncreaseWarnPct": 10,
+    "latencyP95IncreaseFailPct": 25,
+    "costIncreaseWarnPct": 10,
+    "costIncreaseFailPct": 30,
+    "errorRateIncreaseWarnPp": 0.1,
+    "errorRateIncreaseFailPp": 0.5,
+    "throughputDropWarnPct": 10,
+    "throughputDropFailPct": 25,
+    "minSampleSize": 500
+  },
+  "checklist": {
+    "rb-flag": "fail",
+    "rb-artifact": "pass",
+    "rb-trigger": "pass",
+    "rb-data": "pass",
+    "ob-dash": "pass",
+    "ob-alerts": "fail",
+    "ob-logs": "pass",
+    "ob-canary": "pass",
+    "se-secrets": "pass",
+    "se-deps": "pass",
+    "se-input": "pass",
+    "se-access": "pass"
+  },
+  "provenance": "demo",
+  "notes": "Demo data only — quality regresses beyond the fail threshold and critical rollback/alerting items fail."
+}

@@ -1,0 +1,58 @@
+{
+  "title": "Demo — Qwen serving upgrade",
+  "qualityMetric": "Task success %",
+  "direction": "higher",
+  "baseline": {
+    "name": "Qwen baseline (demo)",
+    "quality": 81.2,
+    "p50Ms": 640,
+    "p95Ms": 1180,
+    "p99Ms": 1750,
+    "throughputRps": 22,
+    "instance": "1× L40S (demo)",
+    "costPer1kUsd": 0.84,
+    "errorRatePct": 0.6,
+    "sampleSize": 1800
+  },
+  "candidate": {
+    "name": "Qwen candidate (demo)",
+    "quality": 82.6,
+    "p50Ms": 720,
+    "p95Ms": 1330,
+    "p99Ms": 2010,
+    "throughputRps": 20.5,
+    "instance": "1× L40S (demo)",
+    "costPer1kUsd": 0.95,
+    "errorRatePct": 0.65,
+    "sampleSize": 1800
+  },
+  "thresholds": {
+    "qualityRegressionWarnPct": 1,
+    "qualityRegressionFailPct": 3,
+    "latencyP95IncreaseWarnPct": 10,
+    "latencyP95IncreaseFailPct": 25,
+    "costIncreaseWarnPct": 10,
+    "costIncreaseFailPct": 30,
+    "errorRateIncreaseWarnPp": 0.1,
+    "errorRateIncreaseFailPp": 0.5,
+    "throughputDropWarnPct": 10,
+    "throughputDropFailPct": 25,
+    "minSampleSize": 500
+  },
+  "checklist": {
+    "rb-flag": "pass",
+    "rb-artifact": "pass",
+    "rb-trigger": "pass",
+    "rb-data": "pass",
+    "ob-dash": "pass",
+    "ob-alerts": "pass",
+    "ob-logs": "pass",
+    "ob-canary": "fail",
+    "se-secrets": "pass",
+    "se-deps": "pass",
+    "se-input": "pass",
+    "se-access": "pass"
+  },
+  "provenance": "demo",
+  "notes": "Demo data only — quality improves, but p95/cost drift into warning territory and the canary plan is missing."
+}

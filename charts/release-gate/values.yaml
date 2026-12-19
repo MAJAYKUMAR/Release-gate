@@ -1,0 +1,29 @@
+replicaCount: 1
+
+image:
+  repository: release-gate
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8787
+
+# Demo-grade JSON file store on an ephemeral volume. For real multi-replica
+# deployment, replace the store with Postgres/SQLite (see README) and set
+# replicaCount accordingly — the file store is single-writer by design.
+persistence:
+  enabled: true
+  size: 1Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+env:
+  corsOrigins: ""

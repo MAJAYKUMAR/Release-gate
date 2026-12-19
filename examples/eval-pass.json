@@ -1,0 +1,58 @@
+{
+  "title": "Demo — Whisper → faster-whisper migration",
+  "qualityMetric": "WER %",
+  "direction": "lower",
+  "baseline": {
+    "name": "Whisper (demo)",
+    "quality": 12.4,
+    "p50Ms": 820,
+    "p95Ms": 1450,
+    "p99Ms": 2100,
+    "throughputRps": 6.5,
+    "instance": "1× A10G (demo)",
+    "costPer1kUsd": 1.92,
+    "errorRatePct": 0.4,
+    "sampleSize": 2400
+  },
+  "candidate": {
+    "name": "faster-whisper (demo)",
+    "quality": 12.1,
+    "p50Ms": 310,
+    "p95Ms": 560,
+    "p99Ms": 840,
+    "throughputRps": 17.8,
+    "instance": "1× A10G (demo)",
+    "costPer1kUsd": 0.71,
+    "errorRatePct": 0.35,
+    "sampleSize": 2400
+  },
+  "thresholds": {
+    "qualityRegressionWarnPct": 1,
+    "qualityRegressionFailPct": 3,
+    "latencyP95IncreaseWarnPct": 10,
+    "latencyP95IncreaseFailPct": 25,
+    "costIncreaseWarnPct": 10,
+    "costIncreaseFailPct": 30,
+    "errorRateIncreaseWarnPp": 0.1,
+    "errorRateIncreaseFailPp": 0.5,
+    "throughputDropWarnPct": 10,
+    "throughputDropFailPct": 25,
+    "minSampleSize": 500
+  },
+  "checklist": {
+    "rb-flag": "pass",
+    "rb-artifact": "pass",
+    "rb-trigger": "pass",
+    "rb-data": "pass",
+    "ob-dash": "pass",
+    "ob-alerts": "pass",
+    "ob-logs": "pass",
+    "ob-canary": "pass",
+    "se-secrets": "pass",
+    "se-deps": "pass",
+    "se-input": "pass",
+    "se-access": "pass"
+  },
+  "provenance": "demo",
+  "notes": "Demo data only — illustrative numbers, not production measurements."
+}

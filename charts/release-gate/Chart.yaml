@@ -1,0 +1,9 @@
+apiVersion: v2
+name: release-gate
+description: Production-style model migration and release gate (baseline vs candidate verdict, server-recomputed).
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Ajay Kumar
+    url: https://ajay-kumar-ml.vercel.app/
