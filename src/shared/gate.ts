@@ -22,6 +22,59 @@ export interface ModelSide {
   costPer1kUsd: number | null;
   errorRatePct: number | null;
   sampleSize: number | null; // eval sample size behind the quality number
+  modelVersion?: string; // artifact binding: registry version of this side
+  artifactHash?: string; // "sha256:<64 hex>" digest of the model artifact
+}
+
+/** One eval slice / subgroup with its own guardrails (policy.slices). */
+export interface EvalSlice {
+  name: string;
+  quality: number | null;
+  baselineQuality?: number | null;
+  p95Ms?: number | null;
+  errorRatePct?: number | null;
+  sampleSize?: number | null;
+}
+
+export interface Approver {
+  name: string;
+  role?: string;
+  decision: "approved" | "pending" | "rejected";
+  at?: string;
+}
+
+/**
+ * Policy-as-code: org-level floors that apply regardless of the baseline.
+ * Mirrors clients/python policy format (examples/policy.yaml / .json).
+ * Policy thresholds override evaluation thresholds when merged by a client.
+ */
+export interface GatePolicy {
+  name?: string;
+  version?: string | number;
+  thresholds?: Partial<Thresholds>;
+  slo?: {
+    maxP50Ms?: number;
+    maxP95Ms?: number;
+    maxP99Ms?: number;
+    maxErrorRatePct?: number;
+    maxCostPer1kUsd?: number;
+    minThroughputRps?: number;
+    minQuality?: number;
+    maxQuality?: number;
+    minSampleSize?: number;
+  };
+  slices?: {
+    qualityRegressionWarnPct?: number;
+    qualityRegressionFailPct?: number;
+    maxP95Ms?: number;
+    maxErrorRatePct?: number;
+    minSampleSize?: number;
+    severity?: "fail" | "warn";
+  };
+  requiredEvidence?: string[];
+  requiredApprovals?: number;
+  requireStatisticalConfidence?: boolean;
+  rollback?: { trigger?: string; owner?: string };
 }
 
 export interface Thresholds {
@@ -239,6 +292,12 @@ export interface Evaluation {
   thresholds: Thresholds;
   checklist: Record<string, ChecklistAnswer>;
   provenance: Provenance;
+  datasetVersion?: string;
+  configVersion?: string;
+  slices?: EvalSlice[];
+  approvers?: Approver[];
+  policy?: GatePolicy;
+  rollback?: { trigger?: string; owner?: string };
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -372,6 +431,52 @@ export function validateEvaluation(ev: unknown): string[] {
     }
   }
 
+  for (const side of ["baseline", "candidate"] as const) {
+    const hash = e[side]?.artifactHash;
+    if (hash !== undefined && !/^(sha256:)?[0-9a-fA-F]{64}$/.test(hash))
+      errors.push(
+        `${side}.artifactHash must be sha256:<64 hex> or 64 hex chars.`,
+      );
+  }
+  if (e.slices !== undefined) {
+    if (!Array.isArray(e.slices)) errors.push("slices must be an array.");
+    else
+      e.slices.forEach((sl, i) => {
+        if (!sl?.name) errors.push(`slices[${i}].name is required.`);
+        for (const f of [
+          "quality",
+          "baselineQuality",
+          "p95Ms",
+          "errorRatePct",
+          "sampleSize",
+        ] as const) {
+          const v = sl?.[f];
+          if (
+            v != null &&
+            (typeof v !== "number" || !Number.isFinite(v) || v < 0)
+          )
+            errors.push(
+              `slices[${i}].${f} must be a non-negative number or null.`,
+            );
+        }
+      });
+  }
+  if (e.approvers !== undefined) {
+    if (!Array.isArray(e.approvers)) errors.push("approvers must be an array.");
+    else
+      e.approvers.forEach((a, i) => {
+        if (!a?.name) errors.push(`approvers[${i}].name is required.`);
+        else if (!["approved", "pending", "rejected"].includes(a.decision))
+          errors.push(
+            `approvers[${i}].decision must be approved|pending|rejected.`,
+          );
+      });
+  }
+  const slo = e.policy?.slo;
+  if (slo)
+    for (const [k, v] of Object.entries(slo))
+      if (typeof v !== "number" || !Number.isFinite(v) || v < 0)
+        errors.push(`policy.slo.${k} must be a non-negative number.`);
   if (e.checklist && typeof e.checklist === "object") {
     for (const [id, v] of Object.entries(e.checklist)) {
       if (!CHECKLIST.some((c) => c.id === id))
@@ -624,6 +729,225 @@ export function evaluateGate(ev: Evaluation, now = new Date()): GateResult {
     }
   }
 
+  // --- Policy-as-code: absolute SLO floors, slice guardrails, evidence,
+  // approver sign-off, statistical confidence (all opt-in via ev.policy) ---
+  const policy = ev.policy;
+  if (policy?.slo) {
+    const rules: [
+      string,
+      string,
+      number | null | undefined,
+      number | undefined,
+      "max" | "min",
+      string,
+    ][] = [
+      ["slo-p95", "SLO max p95", c.p95Ms, policy.slo.maxP95Ms, "max", "ms"],
+      ["slo-p99", "SLO max p99", c.p99Ms, policy.slo.maxP99Ms, "max", "ms"],
+      [
+        "slo-error-rate",
+        "SLO max error rate",
+        c.errorRatePct,
+        policy.slo.maxErrorRatePct,
+        "max",
+        "%",
+      ],
+      [
+        "slo-cost",
+        "SLO max cost per 1k",
+        c.costPer1kUsd,
+        policy.slo.maxCostPer1kUsd,
+        "max",
+        " USD",
+      ],
+      [
+        "slo-throughput",
+        "SLO min throughput",
+        c.throughputRps,
+        policy.slo.minThroughputRps,
+        "min",
+        " req/s",
+      ],
+      [
+        "slo-quality-min",
+        "SLO min quality",
+        c.quality,
+        policy.slo.minQuality,
+        "min",
+        "",
+      ],
+      [
+        "slo-quality-max",
+        "SLO max quality",
+        c.quality,
+        policy.slo.maxQuality,
+        "max",
+        "",
+      ],
+      [
+        "slo-sample",
+        "SLO min sample size",
+        c.sampleSize,
+        policy.slo.minSampleSize,
+        "min",
+        "",
+      ],
+    ];
+    for (const [id, label, value, limit, kind, unit] of rules) {
+      if (limit === undefined) continue;
+      if (value == null)
+        checks.push({
+          id,
+          label,
+          status: "incomplete",
+          detail: `Missing value; SLO ${kind} ${limit}${unit}.`,
+        });
+      else {
+        const ok = kind === "max" ? value <= limit : value >= limit;
+        checks.push({
+          id,
+          label,
+          status: ok ? "pass" : "fail",
+          detail: `Candidate ${value}${unit} vs SLO ${kind} ${limit}${unit}.`,
+          remediation: ok
+            ? undefined
+            : "Absolute SLO floor breached — relative improvement over baseline does not waive it; fix or get a policy exception.",
+        });
+      }
+    }
+  }
+  if (ev.slices?.length) {
+    const sp = policy?.slices ?? {};
+    for (const sl of ev.slices) {
+      const problems: string[] = [];
+      const warnings: string[] = [];
+      if (sl.quality != null && sl.baselineQuality != null) {
+        const raw = pctChange(sl.baselineQuality, sl.quality);
+        const regression =
+          raw === null ? null : ev.direction === "lower" ? raw : -raw;
+        if (
+          regression !== null &&
+          sp.qualityRegressionFailPct !== undefined &&
+          regression > sp.qualityRegressionFailPct
+        )
+          problems.push(
+            `quality regression ${fmt(regression)}% > ${sp.qualityRegressionFailPct}%`,
+          );
+        else if (
+          regression !== null &&
+          sp.qualityRegressionWarnPct !== undefined &&
+          regression > sp.qualityRegressionWarnPct
+        )
+          warnings.push(
+            `quality regression ${fmt(regression)}% > warn ${sp.qualityRegressionWarnPct}%`,
+          );
+      }
+      if (
+        sp.maxP95Ms !== undefined &&
+        sl.p95Ms != null &&
+        sl.p95Ms > sp.maxP95Ms
+      )
+        problems.push(`p95Ms ${sl.p95Ms}ms > ${sp.maxP95Ms}ms`);
+      if (
+        sp.maxErrorRatePct !== undefined &&
+        sl.errorRatePct != null &&
+        sl.errorRatePct > sp.maxErrorRatePct
+      )
+        problems.push(
+          `errorRatePct ${sl.errorRatePct}% > ${sp.maxErrorRatePct}%`,
+        );
+      if (
+        sp.minSampleSize !== undefined &&
+        (sl.sampleSize ?? 0) < sp.minSampleSize
+      )
+        warnings.push(
+          `sampleSize ${sl.sampleSize ?? "missing"} < ${sp.minSampleSize}`,
+        );
+      checks.push({
+        id: `slice:${sl.name}`,
+        label: `Slice ${sl.name}`,
+        status: problems.length
+          ? sp.severity === "warn"
+            ? "warn"
+            : "fail"
+          : warnings.length
+            ? "warn"
+            : "pass",
+        detail:
+          [...problems, ...warnings].join("; ") || "Within slice guardrails.",
+        remediation: problems.length
+          ? "Aggregate quality can hide subgroup regressions — investigate this slice before rollout."
+          : undefined,
+      });
+    }
+  }
+  if (policy?.requiredEvidence?.length) {
+    const evidence: Record<string, unknown> = {
+      artifactHash: c.artifactHash,
+      modelVersion: c.modelVersion,
+      datasetVersion: ev.datasetVersion,
+      configVersion: ev.configVersion,
+      slices: ev.slices?.length ? ev.slices : undefined,
+      approver: ev.approvers?.length ? ev.approvers : undefined,
+      rollbackPlan: ev.rollback ?? policy.rollback,
+    };
+    for (const key of policy.requiredEvidence)
+      checks.push({
+        id: `evidence:${key}`,
+        label: `Required evidence: ${key}`,
+        status: evidence[key] != null ? "pass" : "incomplete",
+        detail:
+          evidence[key] != null ? "Present." : "Missing — policy requires it.",
+      });
+  }
+  if (ev.approvers?.some((a) => a.decision === "rejected"))
+    checks.push({
+      id: "approvals",
+      label: "Approver sign-off",
+      status: "fail",
+      detail: "An approver rejected this release.",
+    });
+  else if (policy?.requiredApprovals) {
+    const approved = (ev.approvers ?? []).filter(
+      (a) => a.decision === "approved",
+    ).length;
+    checks.push({
+      id: "approvals",
+      label: "Approver sign-off",
+      status: approved >= policy.requiredApprovals ? "pass" : "incomplete",
+      detail: `${approved}/${policy.requiredApprovals} approvals recorded.`,
+    });
+  }
+  if (policy?.requireStatisticalConfidence) {
+    if (
+      b.quality == null ||
+      c.quality == null ||
+      !b.sampleSize ||
+      !c.sampleSize ||
+      b.quality > 100 ||
+      c.quality > 100
+    )
+      checks.push({
+        id: "statistical-confidence",
+        label: "Statistical confidence",
+        status: "incomplete",
+        detail: "Needs quality in 0–100 and sample sizes on both sides.",
+      });
+    else {
+      const se =
+        Math.sqrt(
+          ((b.quality / 100) * (1 - b.quality / 100)) / b.sampleSize +
+            ((c.quality / 100) * (1 - c.quality / 100)) / c.sampleSize,
+        ) * 100;
+      const delta = Math.abs(c.quality - b.quality);
+      checks.push({
+        id: "statistical-confidence",
+        label: "Statistical confidence",
+        status: delta >= 1.96 * se ? "pass" : "warn",
+        detail: `|delta| ${fmt(delta)}pp vs 95% margin ±${fmt(1.96 * se)}pp (normal approx.).`,
+      });
+    }
+  }
+
   const fails = checks.filter((ch) => ch.status === "fail");
   const warns = checks.filter((ch) => ch.status === "warn");
   const incomplete = checks.filter((ch) => ch.status === "incomplete");
@@ -721,6 +1045,24 @@ export function buildReport(ev: Evaluation, result: GateResult): string {
     `- **Created:** ${ev.createdAt ?? "—"} · **Updated:** ${ev.updatedAt ?? "—"}`,
     `- **Data provenance:** ${ev.provenance}${ev.provenance.startsWith("demo") ? " — DEMO DATA, not production measurements" : ""}`,
     `- **Quality metric:** ${ev.qualityMetric} (${ev.direction} is better)`,
+    `- **Champion → challenger:** ${ev.baseline.name} → ${ev.candidate.name}`,
+    ...(ev.candidate.modelVersion ||
+    ev.candidate.artifactHash ||
+    ev.datasetVersion
+      ? [
+          `- **Artifact:** model ${ev.candidate.modelVersion ?? "—"} · dataset ${ev.datasetVersion ?? "—"} · hash \`${ev.candidate.artifactHash ?? "—"}\``,
+        ]
+      : []),
+    ...(ev.policy
+      ? [
+          `- **Policy:** ${ev.policy.name ?? "unnamed"} ${ev.policy.version ?? ""}`.trimEnd(),
+        ]
+      : []),
+    ...(ev.approvers?.length
+      ? [
+          `- **Approvers:** ${ev.approvers.map((a) => `${a.name} (${a.decision})`).join(", ")}`,
+        ]
+      : []),
     ``,
     `## Baseline vs candidate`,
     ``,

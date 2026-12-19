@@ -9,11 +9,14 @@
  *   node scripts/gate-check.mjs examples/eval-pass.json
  *   GATE_API_URL=http://localhost:8787 node scripts/gate-check.mjs eval.json
  *   node scripts/gate-check.mjs eval.json --allow-conditional=false
+ *   node scripts/gate-check.mjs eval.json --policy examples/policy.json
  */
 import fs from "node:fs";
 
 const file = process.argv[2];
 const allowConditional = !process.argv.includes("--allow-conditional=false");
+const policyIdx = process.argv.indexOf("--policy");
+const policyFile = policyIdx >= 0 ? process.argv[policyIdx + 1] : null;
 if (!file) {
   console.error(
     "Usage: node scripts/gate-check.mjs <eval.json> [--allow-conditional=false]",
@@ -27,6 +30,18 @@ try {
 } catch (err) {
   console.error(`Cannot read/parse ${file}: ${err.message}`);
   process.exit(2);
+}
+
+if (policyFile) {
+  // Policy-as-code (JSON; YAML policies run through the Python CLI).
+  // Policy thresholds override eval thresholds; the policy rides along so
+  // SLO floors / slice guardrails / evidence checks evaluate too.
+  const policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+  evaluation.thresholds = {
+    ...evaluation.thresholds,
+    ...(policy.thresholds ?? {}),
+  };
+  evaluation.policy = policy;
 }
 
 let result;

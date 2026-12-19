@@ -45,6 +45,34 @@ auditable gate that can also run in CI and fail the build.
   export + print view including thresholds, checklist, and timestamps.
 - Dark control-plane UI, responsive (no horizontal overflow on mobile),
   meta/OG tags, favicon.
+- **Policy-as-code** (`examples/policy.yaml` / `policy.json`): org-level
+  thresholds, **absolute SLO floors** (max p95/p99, error rate, cost/1k;
+  min quality/throughput/sample size — breaching one blocks even when the
+  candidate beats the baseline), **slice/subgroup guardrails**,
+  **required evidence**, and **approver sign-off** requirements.
+- **Artifact binding**: model/dataset/config versions + `sha256:` artifact
+  hash on the evaluation, validated and carried into reports/receipts.
+- **Hash-bound audit receipt** (Python CLI): deterministic JSON/Markdown
+  binding input hash → verdict → checks → approvers. It is tamper-evident,
+  **not** a cryptographic signature, and says so.
+- **PR-comment Markdown + webhook payload dry-run** generators (Python CLI)
+  for CI status comments and Slack/webhook notifications.
+- **Statistical-confidence check** (opt-in policy flag): warns when the
+  quality delta is within the 95% normal-approx. margin at the eval n.
+
+## Feature matrix
+
+| Capability | Web UI | API/server | Node CLI | Python client/CLI |
+|---|:---:|:---:|:---:|:---:|
+| Baseline (champion) vs candidate (challenger) verdict | ✓ | ✓ recomputed | ✓ | ✓ local + API |
+| Relative thresholds + readiness checklists | ✓ | ✓ | ✓ | ✓ |
+| Policy-as-code (thresholds/SLO/slices/evidence/approvers) | — | ✓ via eval JSON | ✓ `--policy` JSON | ✓ `--policy` YAML/JSON |
+| Absolute SLO floors + slice guardrails | — | ✓ | ✓ | ✓ |
+| Artifact binding (versions + sha256 hash) | — | ✓ report | ✓ | ✓ receipt |
+| Hash-bound audit receipt (JSON/Markdown) | — | — | — | ✓ `receipt` |
+| PR-comment Markdown / webhook dry-run | — | — | — | ✓ `pr-comment` / `webhook` |
+| Save/list/load/delete + Markdown report | ✓ | ✓ | — | ✓ via API |
+| Docker / Helm / CI gate exit codes | — | ✓ | ✓ | ✓ |
 
 Demo scenarios: Whisper → faster-whisper (**PASS**), Qwen serving upgrade
 (**CONDITIONAL PASS**), classification model swap (**BLOCKED**) — all demo data.
@@ -136,7 +164,12 @@ Invalid payloads return `422` with human-readable `errors`.
 
 Runnable examples: [`examples/eval-pass.json`](examples/eval-pass.json),
 [`examples/eval-conditional.json`](examples/eval-conditional.json),
-[`examples/eval-blocked.json`](examples/eval-blocked.json) (demo data).
+[`examples/eval-blocked.json`](examples/eval-blocked.json),
+[`examples/eval-policy-demo.json`](examples/eval-policy-demo.json) with
+[`examples/policy.yaml`](examples/policy.yaml) /
+[`examples/policy.json`](examples/policy.json) (all demo data). Eval JSON may
+also carry `slices`, `approvers`, `datasetVersion`, `configVersion`,
+per-side `modelVersion`/`artifactHash`, and an embedded `policy` object.
 
 ## CLI / CI gate
 
@@ -167,6 +200,11 @@ pip install -e clients/python
 release-gate check examples/eval-pass.json
 release-gate check examples/eval-blocked.json  # exit 1
 release-gate evaluate examples/eval-pass.json --api-url http://localhost:8787
+# policy-as-code + receipt + PR comment + webhook dry-run:
+release-gate check examples/eval-policy-demo.json --policy examples/policy.yaml
+release-gate receipt examples/eval-policy-demo.json --policy examples/policy.yaml --format md
+release-gate pr-comment examples/eval-policy-demo.json --policy examples/policy.json
+release-gate webhook examples/eval-policy-demo.json --policy examples/policy.json  # dry-run, sends nothing
 PYTHONPATH=clients/python python3 -m unittest discover -s clients/python/tests -v
 ```
 
@@ -200,11 +238,16 @@ report = client.report(eval_payload)   # Markdown report
 
 ## Roadmap
 
-- Postgres/SQLite store + auth for multi-user deployment
-- Statistical significance (bootstrap CI on the quality delta)
-- Per-slice quality gates (segment/language/traffic class)
-- Webhook/Slack verdict notifications; signed report artifacts
-- Eval-harness adapters (emit eval JSON directly from CI eval jobs)
+- Auth + workspaces, Postgres/SQLite store for multi-user deployment
+- MLflow / Prometheus / eval-harness adapters (emit eval JSON from CI jobs)
+- Live Slack/webhook send + GitHub PR status/comment posting from CI
+  (today: payload/comment generators, dry-run only)
+- Canary controller integration (staged traffic + automatic rollback on
+  drift/error triggers; today: rollback checklist + policy triggers)
+- Bootstrap/permutation statistical tests and drift detection
+  (today: opt-in normal-approx. confidence check)
+- Cryptographic receipt signing (e.g. Sigstore/cosign) on top of the
+  hash-bound receipt; artifact-provenance attestation (SLSA-style)
 
 ## Production ML Platform Audit
 

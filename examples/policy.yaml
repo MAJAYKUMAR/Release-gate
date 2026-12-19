@@ -1,0 +1,27 @@
+# Release Gate policy-as-code example (demo values).
+# Org-level floors: policy thresholds override eval thresholds.
+name: speech-prod
+version: 1
+thresholds:
+  qualityRegressionWarnPct: 1
+  qualityRegressionFailPct: 3
+  minSampleSize: 500
+slo:
+  maxP95Ms: 800
+  maxP99Ms: 1500
+  maxErrorRatePct: 1.0
+  maxCostPer1kUsd: 1.50
+  maxQuality: 15
+  minSampleSize: 500
+slices:
+  qualityRegressionWarnPct: 2
+  qualityRegressionFailPct: 5
+  maxP95Ms: 1000
+  maxErrorRatePct: 2.0
+  minSampleSize: 100
+  severity: fail
+requiredEvidence: [artifactHash, modelVersion, datasetVersion, slices, approver]
+requiredApprovals: 1
+rollback:
+  trigger: error rate above 1% for 10 minutes
+  owner: ml-platform-oncall
