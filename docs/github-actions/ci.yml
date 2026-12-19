@@ -41,3 +41,19 @@ jobs:
           image-ref: release-gate:ci
           format: table
           severity: CRITICAL,HIGH
+
+  python-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e clients/python
+      - run: PYTHONPATH=clients/python python -m unittest discover -s clients/python/tests -v
+      - run: release-gate check examples/eval-pass.json
+      - name: Python CLI BLOCKED demo must fail
+        run: |
+          if release-gate check examples/eval-blocked.json; then
+            echo "BLOCKED demo unexpectedly passed" && exit 1
+          fi

@@ -154,6 +154,30 @@ In GitHub Actions, generate the eval JSON from your eval harness and run
 the gate as a required step — see `docs/github-actions/ci.yml` (copy to `.github/workflows/ci.yml` to enable), where this
 repo gates itself (PASS demo must exit 0, BLOCKED demo must exit 1).
 
+
+## Python client / CLI
+
+ML pipelines are Python-first, so Release Gate ships a stdlib-only Python
+client in [`clients/python`](clients/python): local eval-JSON checks,
+HTTP evaluate/save/report against a running server, and a `release-gate`
+CLI for CI.
+
+```bash
+pip install -e clients/python
+release-gate check examples/eval-pass.json
+release-gate check examples/eval-blocked.json  # exit 1
+release-gate evaluate examples/eval-pass.json --api-url http://localhost:8787
+PYTHONPATH=clients/python python3 -m unittest discover -s clients/python/tests -v
+```
+
+```python
+from release_gate import evaluate_local, ReleaseGateClient
+result = evaluate_local(eval_payload)  # local preview
+client = ReleaseGateClient("http://localhost:8787")
+saved = client.save(eval_payload)      # server recomputes verdict
+report = client.report(eval_payload)   # Markdown report
+```
+
 ## Deployment & operations
 
 - **Docker**: multi-stage build, non-root runtime, healthcheck
